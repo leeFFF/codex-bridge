@@ -17,9 +17,23 @@ struct LegacySourceFiles {
   let rootURL: URL
 
   func openDirectory() throws -> LegacyVerifiedSourceDirectory? {
-    let path = rootURL.path(percentEncoded: false)
     #if os(Windows)
-      // Windows paths carry drive letters instead of a leading slash.
+      let rawPath = rootURL.path(percentEncoded: false)
+      // Foundation formats file URL paths per RFC 8089, which prefixes drive-letter
+      // paths with a slash ("/C:/..."). Win32 file APIs expect "C:\...". Only the
+      // drive-letter form is rewritten; UNC and relative paths are left untouched.
+      let path: String
+      if rawPath.utf8.count >= 3, rawPath.hasPrefix("/") {
+        let slash = rawPath.index(after: rawPath.startIndex)
+        let letter = rawPath.index(after: slash)
+        if rawPath[slash].isASCII, rawPath[slash].isLetter, rawPath[letter] == ":" {
+          path = String(rawPath.dropFirst())
+        } else {
+          path = rawPath
+        }
+      } else {
+        path = rawPath
+      }
       guard rootURL.isFileURL,
         path.utf8.count <= 16_384,
         !path.contains("\0"),
@@ -29,6 +43,7 @@ struct LegacySourceFiles {
       }
       return try LegacyVerifiedSourceDirectory.openWindows(path: path, rootURL: rootURL)
     #else
+      let path = rootURL.path(percentEncoded: false)
       guard rootURL.isFileURL,
         path.hasPrefix("/"),
         path.utf8.count <= 16_384,

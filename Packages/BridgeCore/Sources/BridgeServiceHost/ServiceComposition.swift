@@ -677,6 +677,10 @@ public actor ServiceComposition {
         degradations: []
       )
     } catch {
+      FileHandle.standardError.write(
+        Data(
+          "Legacy configuration import failed at \(rootURL.path): \(String(reflecting: error))\n"
+            .utf8))
       return .failed
     }
   }
