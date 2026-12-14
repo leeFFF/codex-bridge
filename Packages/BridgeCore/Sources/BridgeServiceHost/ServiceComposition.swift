@@ -48,6 +48,8 @@ public actor ServiceComposition {
   var mcpServer: MCPBridgeServer?
   private var mcpEndpoint: MCPBridgeEndpoint?
   private var startupAgentRefreshTask: Task<Void, Never>?
+  private let completionNotifications: CompletionNotificationIntegration?
+  private var completionNotificationWorker: Task<Void, Never>?
   private var tunnelBootstrapped = false
   private var isShutdown = false
   var completeExitTask: Task<Void, Never>?
@@ -89,6 +91,12 @@ public actor ServiceComposition {
       into: store
     )
     _ = try await store.markIncompleteTasksUnknown(at: Date())
+    let completionNotifications = try CompletionNotificationIntegration.load(
+      dataRoot: paths.rootURL)
+    if let completionNotifications {
+      try await store.configureCompletionNotifications(
+        projectIDs: completionNotifications.projectIDs)
+    }
     let projects = ServiceProjectService(store: store)
     let tasks = ServiceTaskManager(store: store)
     let settings = ServiceSettings(store: store)
@@ -287,7 +295,7 @@ public actor ServiceComposition {
       gateway: providerGateway, mode: applicationMode, workbench: embeddedDSH, store: store,
       secrets: providerSecrets, clients: mcpClients, projects: projects,
       configuration: configuration, agentRegistry: agentRegistry)
-    return ServiceComposition(
+    let composition = ServiceComposition(
       configuration: configuration,
       executionAppServer: executionAppServer,
       catalogAppServer: catalogAppServer,
@@ -312,8 +320,24 @@ public actor ServiceComposition {
       setupRuntimeBindings: setupRuntimeBindings,
       tunnel: tunnel,
       mcpClients: mcpClients,
-      legacyImportReport: legacyImport.report
+      legacyImportReport: legacyImport.report,
+      completionNotifications: completionNotifications
     )
+    await composition.startCompletionNotifications()
+    return composition
+  }
+
+  public func startCompletionNotifications() {
+    guard !isShutdown, completionNotificationWorker == nil,
+      let completionNotifications
+    else { return }
+    let store = self.store
+    let transport = completionNotifications.transport
+    completionNotificationWorker = Task {
+      await store.runCompletionNotifications { notice in
+        try await transport.deliver(notice)
+      }
+    }
   }
 
   public func startAgentInstallationRefresh() {
@@ -369,7 +393,8 @@ public actor ServiceComposition {
     setupRuntimeBindings: ServiceAgentSetupRuntimeBindings,
     tunnel: ServiceTunnelController,
     mcpClients: ServiceMCPClientRegistry,
-    legacyImportReport: LegacyImportReport?
+    legacyImportReport: LegacyImportReport?,
+    completionNotifications: CompletionNotificationIntegration?
   ) {
     self.configuration = configuration
     self.executionAppServer = executionAppServer
@@ -410,6 +435,7 @@ public actor ServiceComposition {
     self.mcpClients = mcpClients
     geminiCloud = ServiceGeminiCloudController(settings: settings, clients: mcpClients)
     self.legacyImportReport = legacyImportReport
+    self.completionNotifications = completionNotifications
   }
 
   @discardableResult
@@ -595,6 +621,10 @@ public actor ServiceComposition {
   public func shutdown() async {
     guard !isShutdown else { return }
     isShutdown = true
+    let notificationWorker = completionNotificationWorker
+    completionNotificationWorker = nil
+    notificationWorker?.cancel()
+    _ = await notificationWorker?.result
     await providerGateway.stopAccepting()
     await applicationMode.shutdown()
     await agentSetup.shutdown()

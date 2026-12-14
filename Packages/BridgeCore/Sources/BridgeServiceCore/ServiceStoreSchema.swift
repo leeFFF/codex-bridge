@@ -27,7 +27,7 @@ private struct LegacyWorkspaceCommand: Codable {
 }
 
 enum ServiceStoreSchema {
-  static let version: Int64 = 30
+  static let version: Int64 = 31
   static let migrationPrefix = "BridgeServiceCore."
   static let migrationV1 = "BridgeServiceCore.v1"
   static let migrationV2 = "BridgeServiceCore.v2"
@@ -332,6 +332,9 @@ enum ServiceStoreSchema {
     }
     migrator.registerMigration("BridgeServiceCore.v30") { db in
       try createVersionThirty(in: db)
+    }
+    migrator.registerMigration("BridgeServiceCore.v31") { db in
+      try createVersionThirtyOne(in: db)
     }
     return migrator
   }
@@ -1279,6 +1282,11 @@ enum ServiceStoreSchema {
           "updated_at",
         ],
         "bridge_service_settings": ["setting_key", "setting_value", "updated_at"],
+        "bridge_service_notification_scopes": ["project_id"],
+        "bridge_service_notification_outbox": [
+          "event_id", "project_id", "task_id", "provider_id", "provider_session_id",
+          "completed_at",
+        ],
         "bridge_service_agent_installations": [
           "installation_id", "provider_id", "display_name", "executable_path",
           "canonical_executable_path", "executable_device", "executable_inode",
