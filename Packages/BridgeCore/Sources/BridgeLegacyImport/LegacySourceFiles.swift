@@ -154,7 +154,8 @@ final class LegacyVerifiedSourceDirectory {
         )
         // Capture GetLastError inside the closure: the UTF-16 conversion buffer
         // is released when withCString returns, which can clobber the error.
-        return (handle, handle == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
+        let resolved = handle ?? INVALID_HANDLE_VALUE
+        return (resolved, resolved == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
       }
       let handle = opened.handle
       guard handle != INVALID_HANDLE_VALUE else {
@@ -271,7 +272,8 @@ final class LegacyVerifiedSourceDirectory {
           DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
           nil
         )
-        return (handle, handle == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
+        let resolved = handle ?? INVALID_HANDLE_VALUE
+        return (resolved, resolved == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
       }
     }
 
