@@ -8,7 +8,18 @@ export function mapNativeEvent(event) {
     if (reasoning) mapped.push({ eventType: 'reasoning', data: { content: reasoning } });
     const content = messageText(parts);
     if (content) mapped.push({ eventType: 'message', data: { messageID: data.message.id, role: 'assistant', content } });
-    if (data.usage) mapped.push({ eventType: 'usage', data: { inputTokens: data.usage.inputTokens ?? data.usage.input ?? 0, outputTokens: data.usage.outputTokens ?? data.usage.output ?? 0 } });
+    if (data.usage) {
+      const u = data.usage;
+      mapped.push({ eventType: 'usage', data: {
+        inputTokens: u.inputTokens ?? u.input ?? 0,
+        outputTokens: u.outputTokens ?? u.output ?? 0,
+        cacheReadTokens: u.cacheReadTokens ?? u.cache_read_input_tokens,
+        cacheWriteTokens: u.cacheWriteTokens ?? u.cache_creation_input_tokens,
+        totalTokens: u.totalTokens ?? u.total,
+        contextTokens: u.contextTokens,
+        contextWindow: u.contextWindow,
+      } });
+    }
     return mapped;
   }
   if (event.type === 'tool/call') return [{ eventType: 'tool', data: { toolCallID: data.callId, name: data.name, arguments: data.arguments, status: 'running' } }];

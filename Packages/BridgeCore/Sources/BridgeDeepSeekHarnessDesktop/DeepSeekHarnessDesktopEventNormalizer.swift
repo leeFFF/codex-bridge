@@ -72,7 +72,16 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
     case "usage":
       return .usageStatistics(
         try AgentUsageStatistics(
-          inputTokens: data["inputTokens"]?.intValue, outputTokens: data["outputTokens"]?.intValue))
+          inputTokens: data["inputTokens"]?.intValue,
+          outputTokens: data["outputTokens"]?.intValue,
+          cacheReadTokens: data["cacheReadTokens"]?.intValue,
+          cacheWriteTokens: data["cacheWriteTokens"]?.intValue,
+          totalTokens: data["totalTokens"]?.intValue,
+          contextTokens: data["contextTokens"]?.intValue,
+          contextWindow: data["contextWindow"]?.intValue,
+          costAmount: data["costAmount"]?.doubleValue,
+          currency: data["costAmount"] == nil ? nil : data["currency"]?.stringValue,
+          contextUsedPercentage: data["contextUsedPercentage"]?.doubleValue))
     case "approval": return try approval(data)
     case "question": return try question(data)
     case "completed":

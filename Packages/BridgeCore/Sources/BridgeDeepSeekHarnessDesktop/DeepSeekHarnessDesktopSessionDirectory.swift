@@ -71,8 +71,12 @@ public struct DeepSeekHarnessDesktopSessionDirectory: AgentNativeSessionDirector
       messages: try messages.map {
         try AgentNativeSessionMessage(
           messageID: required($0, "messageID"),
-          role: required($0, "role"), content: required($0, "content", allowsEmpty: true),
-          createdAt: date($0["createdAt"]?.stringValue))
+          role: required($0, "role"),
+          content: AgentProgressText.bounded(
+            AgentEventText.normalized(required($0, "content", allowsEmpty: true)),
+            maximumBytes: AgentProgressText.maximumContentBytes),
+          createdAt: date($0["createdAt"]?.stringValue),
+          usage: try usage($0["usage"]))
       }, nextOffset: value["nextOffset"]?.intValue)
   }
 
@@ -162,13 +166,34 @@ public struct DeepSeekHarnessDesktopSessionDirectory: AgentNativeSessionDirector
   }
 
   private func summary(_ value: ACPJSONValue, indexed: Bool) throws -> AgentNativeSessionSummary {
-    try AgentNativeSessionSummary(
+    let rawTitle = AgentEventText.normalized(value["title"]?.stringValue ?? "DSH 会话")
+    let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      ? "DSH 会话" : AgentProgressText.bounded(rawTitle, maximumBytes: 4_096)
+    let firstPrompt = value["firstPrompt"]?.stringValue.map {
+      AgentProgressText.bounded(AgentEventText.normalized($0), maximumBytes: 8_192)
+    }
+    return try AgentNativeSessionSummary(
       sessionID: required(value, "sessionID"),
-      title: value["title"]?.stringValue ?? "DSH 会话",
-      firstPrompt: value["firstPrompt"]?.stringValue,
+      title: title,
+      firstPrompt: firstPrompt,
       createdAt: date(value["createdAt"]?.stringValue),
       updatedAt: date(value["updatedAt"]?.stringValue),
       messageCount: value["messageCount"]?.intValue, isIndexed: indexed)
+  }
+
+  private func usage(_ value: ACPJSONValue?) throws -> AgentUsageStatistics? {
+    guard let value, value.objectValue != nil else { return nil }
+    return try AgentUsageStatistics(
+      inputTokens: value["inputTokens"]?.intValue,
+      outputTokens: value["outputTokens"]?.intValue,
+      cacheReadTokens: value["cacheReadTokens"]?.intValue,
+      cacheWriteTokens: value["cacheWriteTokens"]?.intValue,
+      totalTokens: value["totalTokens"]?.intValue,
+      contextTokens: value["contextTokens"]?.intValue,
+      contextWindow: value["contextWindow"]?.intValue,
+      costAmount: value["costAmount"]?.doubleValue,
+      currency: value["costAmount"] == nil ? nil : value["currency"]?.stringValue,
+      contextUsedPercentage: value["contextUsedPercentage"]?.doubleValue)
   }
 
   private func date(_ text: String?) -> Date? {

@@ -20,6 +20,19 @@ export function historyMessages(records) {
     const message = event.data?.message ?? event.data;
     const parts = message?.content ?? [];
     const content = typeof parts === 'string' ? parts : parts.filter(part => ['text', 'reasoning'].includes(part.type)).map(part => part.text ?? part.content ?? '').join('\n');
-    return { messageID: message.id ?? String(event.seq), role: event.type.startsWith('user') ? 'user' : event.type.startsWith('tool') ? 'tool' : 'assistant', content, createdAt: new Date(event.time).toISOString() };
+    const rawUsage = event.data?.usage && typeof event.data.usage === 'object' ? event.data.usage : message?.usage;
+    const usage = rawUsage && typeof rawUsage === 'object' ? {
+      inputTokens: rawUsage.inputTokens ?? rawUsage.input,
+      outputTokens: rawUsage.outputTokens ?? rawUsage.output,
+      cacheReadTokens: rawUsage.cacheReadTokens ?? rawUsage.cache_read_input_tokens,
+      cacheWriteTokens: rawUsage.cacheWriteTokens ?? rawUsage.cache_creation_input_tokens,
+      totalTokens: rawUsage.totalTokens ?? rawUsage.total,
+      contextTokens: rawUsage.contextTokens,
+      contextWindow: rawUsage.contextWindow,
+      contextUsedPercentage: rawUsage.contextUsedPercentage,
+      costAmount: rawUsage.costAmount,
+      currency: rawUsage.currency,
+    } : undefined;
+    return { messageID: message.id ?? String(event.seq), role: event.type.startsWith('user') ? 'user' : event.type.startsWith('tool') ? 'tool' : 'assistant', content, createdAt: new Date(event.time).toISOString(), ...(usage ? { usage } : {}) };
   });
 }

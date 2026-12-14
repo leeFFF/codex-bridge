@@ -106,8 +106,12 @@ public struct AgentNativeSessionMessage: Codable, Equatable, Sendable {
   public let role: String
   public let content: String
   public let createdAt: Date?
+  public let usage: AgentUsageStatistics?
 
-  public init(messageID: String, role: String, content: String, createdAt: Date? = nil) throws {
+  public init(
+    messageID: String, role: String, content: String, createdAt: Date? = nil,
+    usage: AgentUsageStatistics? = nil
+  ) throws {
     try AgentValidation.identifier(messageID, field: "history.messageID", maximumBytes: 256)
     try AgentValidation.identifier(role, field: "history.role", maximumBytes: 64)
     try AgentValidation.streamText(content, field: "history.content", maximumBytes: 256 * 1_024)
@@ -115,6 +119,7 @@ public struct AgentNativeSessionMessage: Codable, Equatable, Sendable {
     self.role = role
     self.content = content
     self.createdAt = createdAt
+    self.usage = usage
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -122,6 +127,7 @@ public struct AgentNativeSessionMessage: Codable, Equatable, Sendable {
     case role
     case content
     case createdAt = "created_at"
+    case usage
   }
 }
 
