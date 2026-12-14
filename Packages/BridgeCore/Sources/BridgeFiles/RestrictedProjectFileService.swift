@@ -456,12 +456,16 @@ private struct SearchPageScanner {
 }
 
 private func normalizedLines(_ text: String) -> [String] {
-  var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-    line.last == "\r" ? String(line.dropLast()) : String(line)
-  }
+  // Split on every newline grapheme (LF, CR, CRLF) instead of only "\n": on
+  // Windows Swift treats CRLF as a single Character, so separator: "\n" never
+  // matched and an entire CRLF file collapsed into one line. That made any
+  // CRLF file larger than the 64 KiB per-line limit unreadable and broke
+  // start_line pagination (there was only ever one line).
+  var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    .map(String.init)
   // A trailing newline is a terminator, not an extra empty logical line, so it
   // must not trigger a spurious truncated/next_start_line page.
-  if text.hasSuffix("\n"), lines.last == "" {
+  if text.last?.isNewline == true, lines.last == "" {
     lines.removeLast()
   }
   return lines

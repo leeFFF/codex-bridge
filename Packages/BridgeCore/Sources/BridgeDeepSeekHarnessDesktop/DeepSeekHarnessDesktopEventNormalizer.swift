@@ -56,17 +56,18 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
       let key = data["messageID"]?.stringValue ?? "message-\(cursor)"
       if messages[key] == nil { messageOrder.append(key) }
       messages[key] = AgentProgressText.bounded(
-        content, maximumBytes: AgentProgressText.maximumContentBytes)
+        AgentEventText.normalized(content), maximumBytes: AgentProgressText.maximumContentBytes)
       return .content(
         try AgentContentUpdate(
           key: key, role: .assistant, kind: .message,
-          mode: .full, content: content, isFinal: true, authoritative: true))
+          mode: .full, content: AgentEventText.normalized(content), isFinal: true, authoritative: true))
     case "reasoning":
       guard let content = data["content"]?.stringValue else { return nil }
       return .content(
         try AgentContentUpdate(
           key: data["messageID"]?.stringValue ?? "reasoning-\(cursor)",
-          role: .assistant, kind: .reasoning, mode: .full, content: content, isFinal: true))
+          role: .assistant, kind: .reasoning, mode: .full,
+          content: AgentEventText.normalized(content), isFinal: true))
     case "tool": return try tool(data, cursor: cursor)
     case "usage":
       return .usageStatistics(
@@ -97,8 +98,9 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
     return .tool(
       try AgentToolUpdate(
         key: data["toolCallID"]?.stringValue ?? "tool-\(cursor)",
-        name: data["name"]?.stringValue ?? "tool", status: status,
-        arguments: serialized(data["arguments"]), output: serialized(data["result"])))
+        name: AgentEventText.normalized(data["name"]?.stringValue ?? "tool"), status: status,
+        arguments: serialized(data["arguments"]).map(AgentEventText.normalized),
+        output: serialized(data["result"]).map(AgentEventText.normalized)))
   }
 
   private mutating func approval(_ data: ACPJSONValue) throws -> AgentEvent? {
@@ -109,7 +111,8 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
       try AgentApprovalRequest(
         approvalID: id, taskID: request.taskID,
         binding: binding, providerItemID: id, kind: .tool,
-        title: data["reason"]?.stringValue ?? data["toolName"]?.stringValue ?? "DSH 工具审批",
+        title: AgentEventText.normalized(
+          data["reason"]?.stringValue ?? data["toolName"]?.stringValue ?? "DSH 工具审批"),
         options: [
           try AgentApprovalOption(id: "allow_once", name: "允许一次", kind: "allow_once"),
           try AgentApprovalOption(id: "reject_once", name: "拒绝", kind: "reject_once"),
@@ -124,13 +127,15 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
     let questions = try items.enumerated().map { index, item in
       let options = try (item["options"]?.arrayValue ?? []).map { option in
         try AgentUserInputOption(
-          label: option["label"]?.stringValue ?? option.stringValue ?? "选项",
-          description: option["description"]?.stringValue ?? "")
+          label: AgentEventText.normalized(
+            option["label"]?.stringValue ?? option.stringValue ?? "选项"),
+          description: AgentEventText.normalized(option["description"]?.stringValue ?? ""))
       }
       return try AgentUserInputQuestion(
         id: item["id"]?.stringValue ?? String(index),
-        header: item["header"]?.stringValue ?? "补充信息",
-        question: item["question"]?.stringValue ?? item["text"]?.stringValue ?? "请补充信息",
+        header: AgentEventText.normalized(item["header"]?.stringValue ?? "补充信息"),
+        question: AgentEventText.normalized(
+          item["question"]?.stringValue ?? item["text"]?.stringValue ?? "请补充信息"),
         kind: options.isEmpty ? .input : .select, options: options,
         allowsMultiple: !options.isEmpty && item["multiSelect"]?.boolValue == true,
         allowsCustomText: true)
@@ -145,5 +150,16 @@ struct DeepSeekHarnessDesktopEventNormalizer: Sendable {
   private func serialized(_ value: ACPJSONValue?) -> String? {
     guard let value, value != .null else { return nil }
     return value.stringValue ?? value.encodedString()
+  }
+}
+
+/// Native DSH payloads are arbitrary tool output, so they may legitimately
+/// contain NUL bytes (binary files, escape sequences echoed by a shell, ...).
+/// Every bridge event constructor rejects NUL with `invalidRequest`, which used
+/// to fail the whole run as `desktop_event_invalid` instead of showing the
+/// output. Drop the NULs and keep the rest of the text.
+enum AgentEventText {
+  static func normalized(_ value: String) -> String {
+    value.contains("\0") ? value.replacingOccurrences(of: "\0", with: "") : value
   }
 }

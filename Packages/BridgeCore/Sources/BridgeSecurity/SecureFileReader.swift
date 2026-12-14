@@ -93,7 +93,9 @@ public struct SecureFileReader: Sendable {
       throw PathSecurityError.binaryFileBlocked
     }
 
-    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    // CRLF is a single Character on Windows; splitting only on "\n" counted a
+    // whole Windows text file as one line (see RestrictedProjectFileService).
+    let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
     let visible = lines.prefix(maximumLines)
     return SecureTextFile(
       text: visible.joined(separator: "\n"),
