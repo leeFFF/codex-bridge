@@ -181,7 +181,7 @@ extension MCPServiceToolCatalog {
     "currency": nullableStringSchema(maximum: 16),
   ]
 
-  private static let taskUsageSchema: Value = [
+  static let taskUsageSchema: Value = [
     "type": ["object", "null"],
     "properties": .object(taskUsageProperties),
     "additionalProperties": false,

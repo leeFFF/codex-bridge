@@ -74,12 +74,14 @@ public struct MCPNativeSessionMessageOutput: Encodable, Sendable {
   public let role: String
   public let content: String
   public let createdAt: String?
+  public let usage: AgentUsageStatistics?
 
   public init(_ value: AgentNativeSessionMessage) {
     messageID = value.messageID
     role = value.role
     content = value.content
     createdAt = value.createdAt.map { ISO8601DateFormatter().string(from: $0) }
+    usage = value.usage
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -87,6 +89,16 @@ public struct MCPNativeSessionMessageOutput: Encodable, Sendable {
     case role
     case content
     case createdAt = "created_at"
+    case usage
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(messageID, forKey: .messageID)
+    try container.encode(role, forKey: .role)
+    try container.encode(content, forKey: .content)
+    try container.encodeIfPresent(createdAt, forKey: .createdAt)
+    try container.encodeIfPresent(usage, forKey: .usage)
   }
 }
 

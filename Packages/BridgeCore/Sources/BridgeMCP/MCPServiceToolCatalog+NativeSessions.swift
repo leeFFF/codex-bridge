@@ -58,6 +58,7 @@ extension MCPServiceToolCatalog {
                 "role": stringSchema,
                 "content": stringSchema,
                 "created_at": nullableStringSchema(maximum: 64),
+                "usage": taskUsageSchema,
               ],
               required: ["message_id", "role", "content"]
             )),
