@@ -4,10 +4,10 @@
 
 ## 行为
 
-- 数据库迁移 `BridgeServiceCore.v31` 新增三张表：
-  - `bridge_notification_scope`：允许通知的项目白名单。
-  - `bridge_notification_outbox`：按 `(project_id, task_id)` 去重的待投递通知。
-  - `bridge_notification_on_completion`：在 `task.completed` 事件写入且任务状态为 `completed`、提供者为 `deepseek-harness-desktop` 时写入 outbox；范围外项目不捕获。
+- 数据库迁移 `ServiceStoreSchema.createVersionThirtyOne`（v31）新增：
+  - `bridge_service_notification_scopes`：允许通知的项目白名单。
+  - `bridge_service_notification_outbox`：按 `(project_id, task_id)` 去重的待投递通知。
+  - 触发器 `bridge_service_notification_on_completion`：在 `task.completed` 事件写入且任务状态为 `completed`、提供者为 `deepseek-harness-desktop`、任务号以 `tsk-` 开头时写入 outbox；范围外项目不捕获。
 - 通知记录只有在接收方返回并确认后才删除；失败按 1–60 秒退避重试，服务重启后继续投递（持久化 outbox）。
 - 投递方式为短生命周期的隔离子进程：`<python> -I -B <notification_ingest_stdio.py> --settings <dataRoot>/notification-settings.json --runtime-dir <dataRoot>/notification-runtime`，通知 JSON 经 stdin 写入，stdout 返回一条 ack。无新增监听端口、无共享密钥、无 shell。
 - 接收方必须在提交自己的队列后才返回 ack；ack 丢失时源记录保留并会重试，接收方按 `event_id` 幂等去重。
