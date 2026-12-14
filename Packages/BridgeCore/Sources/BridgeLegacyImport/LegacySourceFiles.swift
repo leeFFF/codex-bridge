@@ -142,8 +142,8 @@ final class LegacyVerifiedSourceDirectory {
     fileprivate static func openWindows(path: String, rootURL: URL) throws
       -> LegacyVerifiedSourceDirectory?
     {
-      let handle: HANDLE = path.withCString(encodedAs: UTF16.self) {
-        CreateFileW(
+      let opened: (handle: HANDLE, error: DWORD) = path.withCString(encodedAs: UTF16.self) {
+        let handle = CreateFileW(
           $0,
           DWORD(FILE_READ_ATTRIBUTES),
           DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
@@ -152,9 +152,13 @@ final class LegacyVerifiedSourceDirectory {
           DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT),
           nil
         )
+        // Capture GetLastError inside the closure: the UTF-16 conversion buffer
+        // is released when withCString returns, which can clobber the error.
+        return (handle, handle == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
       }
+      let handle = opened.handle
       guard handle != INVALID_HANDLE_VALUE else {
-        let error = GetLastError()
+        let error = opened.error
         if error == DWORD(ERROR_FILE_NOT_FOUND) || error == DWORD(ERROR_PATH_NOT_FOUND) {
           return nil
         }
@@ -220,7 +224,8 @@ final class LegacyVerifiedSourceDirectory {
       name: String,
       expectedMetadata: LegacySourceFileMetadata
     ) throws {
-      let current = Self.openFileHandle(filePath: path + "\\" + name)
+      let opened = Self.openFileHandle(filePath: path + "\\" + name)
+      let current = opened.handle
       guard current != INVALID_HANDLE_VALUE else {
         throw LegacyImportError.insecureSourceFile(name)
       }
@@ -239,23 +244,25 @@ final class LegacyVerifiedSourceDirectory {
     fileprivate func validateForbiddenSiblings(_ names: [String]) throws {
       for name in names {
         let siblingPath = path + "\\" + name
-        let attributes = siblingPath.withCString(encodedAs: UTF16.self) {
-          GetFileAttributesW($0)
-        }
-        if attributes != INVALID_FILE_ATTRIBUTES {
+        let checked: (attributes: DWORD, error: DWORD) =
+          siblingPath.withCString(encodedAs: UTF16.self) {
+            let attributes = GetFileAttributesW($0)
+            return (attributes, attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : DWORD(0))
+          }
+        if checked.attributes != INVALID_FILE_ATTRIBUTES {
           throw LegacyImportError.insecureSourceFile(LegacySourceFiles.repositoryName)
         }
-        let error = GetLastError()
-        guard error == DWORD(ERROR_FILE_NOT_FOUND) || error == DWORD(ERROR_PATH_NOT_FOUND)
+        guard checked.error == DWORD(ERROR_FILE_NOT_FOUND)
+          || checked.error == DWORD(ERROR_PATH_NOT_FOUND)
         else {
           throw LegacyImportError.readFailed
         }
       }
     }
 
-    fileprivate static func openFileHandle(filePath: String) -> HANDLE {
+    fileprivate static func openFileHandle(filePath: String) -> (handle: HANDLE, error: DWORD) {
       filePath.withCString(encodedAs: UTF16.self) {
-        CreateFileW(
+        let handle = CreateFileW(
           $0,
           DWORD(GENERIC_READ),
           DWORD(FILE_SHARE_READ),
@@ -264,6 +271,7 @@ final class LegacyVerifiedSourceDirectory {
           DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
           nil
         )
+        return (handle, handle == INVALID_HANDLE_VALUE ? GetLastError() : DWORD(0))
       }
     }
 
@@ -276,9 +284,10 @@ final class LegacyVerifiedSourceDirectory {
       try validateForbiddenSiblings(forbiddenSiblingNames)
 
       let filePath = path + "\\" + name
-      let fileHandle = Self.openFileHandle(filePath: filePath)
+      let opened = Self.openFileHandle(filePath: filePath)
+      let fileHandle = opened.handle
       guard fileHandle != INVALID_HANDLE_VALUE else {
-        if GetLastError() == DWORD(ERROR_FILE_NOT_FOUND) { return nil }
+        if opened.error == DWORD(ERROR_FILE_NOT_FOUND) { return nil }
         throw LegacyImportError.insecureSourceFile(name)
       }
 
