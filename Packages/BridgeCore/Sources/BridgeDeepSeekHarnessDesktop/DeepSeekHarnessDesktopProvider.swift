@@ -136,15 +136,17 @@ public struct DeepSeekHarnessDesktopProvider: AgentProvider, AgentNativeSessionD
     }
     let client = try await controller.client(installation, profileID: runtime.profileID)
     try await controller.authorizeProject(request.projectRoot, client: client)
-    let catalog = try await models(
-      installation: installation, projectRoot: request.projectRoot,
-      selectedModelID: request.model, runtimeBinding: runtime)
-    if let modelID = request.model {
-      guard let model = catalog.first(where: { $0.id == modelID }) else {
-        throw AgentRuntimeError.modelUnavailable(modelID)
-      }
-      if let effort = request.effort, !model.supportedReasoningEfforts.contains(effort) {
-        throw AgentRuntimeError.invalidRequest("dsh.desktop.effort")
+    if request.model != nil || request.effort != nil {
+      let catalog = try await models(
+        installation: installation, projectRoot: request.projectRoot,
+        selectedModelID: request.model, runtimeBinding: runtime)
+      if let modelID = request.model {
+        guard let model = catalog.first(where: { $0.id == modelID }) else {
+          throw AgentRuntimeError.modelUnavailable(modelID)
+        }
+        if let effort = request.effort, !model.supportedReasoningEfforts.contains(effort) {
+          throw AgentRuntimeError.invalidRequest("dsh.desktop.effort")
+        }
       }
     }
     let execution = DeepSeekHarnessDesktopExecution(

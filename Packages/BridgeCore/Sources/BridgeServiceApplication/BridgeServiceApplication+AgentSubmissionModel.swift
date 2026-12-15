@@ -20,6 +20,21 @@ extension BridgeServiceApplication {
         executionModel: serviceDefaultProviderExecutionModel,
         executionEffort: serviceDefaultProviderExecutionEffort)
     }
+    // A native desktop selection that matches the provider's current default
+    // needs no catalog lookup or explicit model selection: the DSH session
+    // follows its provider default anyway. Skipping it avoids a remote model
+    // listing on every task start.
+    if context.policy.providerID == .deepSeekHarnessDesktop,
+      context.runtimeBinding?.connectionMode == .nativeDesktop,
+      let configuredModel = context.configuredModel,
+      context.resolvedModel == configuredModel,
+      context.requestedEffort == nil || context.requestedEffort == context.configuredEffort
+    {
+      return ServiceAgentSubmissionModel(
+        descriptor: nil,
+        executionModel: serviceDefaultProviderExecutionModel,
+        executionEffort: serviceDefaultProviderExecutionEffort)
+    }
     let modelCatalog: [AgentModelDescriptor]?
     if context.supportsModelSelection {
       let selectedCatalogModelID = Self.agentCatalogModelID(

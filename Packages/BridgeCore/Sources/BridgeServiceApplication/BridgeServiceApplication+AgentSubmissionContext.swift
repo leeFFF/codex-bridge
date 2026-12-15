@@ -12,6 +12,7 @@ struct ServiceAgentSubmissionContext: Sendable {
   let permission: ServicePermissionMode
   let supportsModelSelection: Bool
   let resolvedModel: String?
+  let configuredModel: String?
   let requestedEffort: String?
   let configuredEffort: String?
   let runtimeBinding: AgentRuntimeBinding?
@@ -91,7 +92,8 @@ extension BridgeServiceApplication {
     return ServiceAgentSubmissionContext(
       policy: policy, registry: registry, record: record, defaults: defaults,
       permission: permission, supportsModelSelection: supportsModelSelection,
-      resolvedModel: resolvedModel, requestedEffort: requestedEffort,
+      resolvedModel: resolvedModel, configuredModel: configuredModel,
+      requestedEffort: requestedEffort,
       configuredEffort: configuredEffort, runtimeBinding: runtimeBinding,
       preservesNativeSessionModel: runtimeBinding?.connectionMode == .nativeDesktop
         && submission.threadID != nil && submission.modelOverride != true)
