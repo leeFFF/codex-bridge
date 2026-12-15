@@ -132,6 +132,27 @@ public struct ServiceAgentFileIdentity: Codable, Equatable, Sendable {
       )
     }
 
+    /// Opens the file only to read its identity metadata. Does not read the
+    /// contents, so it is cheap compared with a full SHA-256 capture.
+    static func metadata(
+      _ path: String
+    ) -> (device: UInt64, inode: UInt64, size: UInt64, modificationTimeNanoseconds: Int64)? {
+      let handle = open(path)
+      guard handle != INVALID_HANDLE_VALUE else { return nil }
+      defer { _ = CloseHandle(handle) }
+      guard let information = snapshot(handle),
+        information.attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0,
+        information.attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0,
+        information.inode > 0,
+        information.size > 0,
+        let modificationTime = try? modificationTimeNanoseconds(
+          information.lastWriteFileTime,
+          errorField: "agentInstallation.metadata"
+        )
+      else { return nil }
+      return (information.device, information.inode, information.size, modificationTime)
+    }
+
     static func digest(_ handle: HANDLE, errorField: String) throws -> String {
       var hasher = SHA256()
       var buffer = [UInt8](repeating: 0, count: 64 * 1_024)

@@ -10,6 +10,10 @@ extension ServiceAgentRegistry {
     else {
       throw ServiceAgentRegistryError.installationUnavailable(installationID)
     }
+    // Hashing every runtime artifact costs tens of seconds on large desktop
+    // bundles. When all recorded files still carry the exact device, inode,
+    // size, and modification time, reuse the stored digests instead.
+    if desktopInstallationMetadataMatches(record) { return record }
     let identity = try captureIdentity(record.executablePath)
     guard identity.hasSameContent(as: record.executableIdentity),
       artifactsHaveSameContent(try captureArtifacts(record.artifacts, at: now()), record.artifacts),
@@ -17,6 +21,46 @@ extension ServiceAgentRegistry {
         try captureArchiveArtifacts(record.runtimeArtifacts), record.runtimeArtifacts)
     else { throw ServiceAgentRegistryError.installationNeedsReview(installationID) }
     return record
+  }
+
+  /// Stat-only comparison against a registered desktop installation. Returns
+  /// false (forcing the full digest path) on any mismatch or read failure.
+  private func desktopInstallationMetadataMatches(
+    _ record: ServiceAgentInstallationRecord
+  ) -> Bool {
+    #if os(Windows)
+      let executableIdentity = record.executableIdentity
+      guard
+        let executable = ServiceAgentArtifactInspection.metadata(
+          executableIdentity.canonicalPath
+        ),
+        executable.device == executableIdentity.device,
+        executable.inode == executableIdentity.inode,
+        executable.size == executableIdentity.fileSize,
+        executable.modificationTimeNanoseconds
+          == executableIdentity.modificationTimeNanoseconds
+      else { return false }
+      for artifact in record.artifacts {
+        let identity = artifact.identity
+        guard let metadata = ServiceAgentArtifactInspection.metadata(identity.canonicalPath),
+          metadata.device == identity.device,
+          metadata.inode == identity.inode,
+          metadata.size == identity.fileSize,
+          metadata.modificationTimeNanoseconds == identity.modificationTimeNanoseconds
+        else { return false }
+      }
+      for artifact in record.runtimeArtifacts {
+        guard let metadata = ServiceAgentArtifactInspection.metadata(artifact.canonicalPath),
+          metadata.device == artifact.device,
+          metadata.inode == artifact.inode,
+          metadata.size == artifact.fileSize,
+          metadata.modificationTimeNanoseconds == artifact.modificationTimeNanoseconds
+        else { return false }
+      }
+      return true
+    #else
+      return false
+    #endif
   }
 
   public func validateForRuntimeBinding(
