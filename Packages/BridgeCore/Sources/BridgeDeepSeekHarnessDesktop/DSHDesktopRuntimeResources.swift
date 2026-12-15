@@ -14,7 +14,7 @@ public enum DSHDesktopRuntimeResources {
     "index.mjs": "ed634199580283960fe51649eb26adc7145836e3cb340a82f45301f94ce4429c",
     "interactions.mjs": "2dd09c21854376e1a3ea58c8167d02e690f5683a3c76fe64bffbefc49a399938",
     "models.mjs": "b3a6faeae700ec5dbeb46d7470766d4243271442a93a3ba5d2d6152dfb188c27",
-    "native-services.mjs": "85730cda2da24c0eca0208f4d4117843d1e1a9363b6d2911df1c0ff365e24db2",
+    "native-services.mjs": "4dead8783f2be5243c3b2d9ca60b1a7903f3bb0c14bbd36ea3d1416903a1de12",
     "package.json": "cc89d6d4b274f78a79a69a9e22b6054b164cbf441636e03a62d02878b6735ee4",
     "pairing.mjs": "fce6f74cfd9bc9e22666203d296877040eaf34f870234759ef9a1fa2ea869d65",
     "project-grants.mjs": "8a0005aabba2506a723c86ce2cefa6582b15f96ae395f77ad22161845b036a87",

@@ -71,9 +71,16 @@ public struct ServiceDataPaths: Sendable {
     )
   }
 
-  /// Bridge-owned directory registered as the default workspace project.
+  /// Bridge-owned directory registered as the default workspace project. When
+  /// `CODEX_BRIDGE_DEFAULT_WORKSPACE` names an existing directory (for example the DSH
+  /// default workspace), that directory is used instead.
   public var defaultWorkspaceURL: URL {
-    rootURL.appending(path: "Workspaces", directoryHint: .isDirectory)
+    if let configured = ProcessInfo.processInfo.environment["CODEX_BRIDGE_DEFAULT_WORKSPACE"],
+      !configured.isEmpty
+    {
+      return URL(fileURLWithPath: configured, isDirectory: true).standardizedFileURL
+    }
+    return rootURL.appending(path: "Workspaces", directoryHint: .isDirectory)
       .appending(path: "Default", directoryHint: .isDirectory)
   }
 

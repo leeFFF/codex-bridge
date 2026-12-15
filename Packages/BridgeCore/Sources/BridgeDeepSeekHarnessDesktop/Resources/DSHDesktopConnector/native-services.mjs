@@ -74,7 +74,7 @@ export class NativeServices {
   }
   async create(root) {
     const workspace = await this.ctx.workspaceController.create({ path: root });
-    const workspaceID = workspace.workspace?.id ?? workspace.id;
+    const workspaceID = workspace.workspace?.workspaceId ?? workspace.id;
     return this.ctx.sessionController.create(workspaceID ? { workspaceId: workspaceID } : { cwd: root });
   }
   async resume(sessionID) {
