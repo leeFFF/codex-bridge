@@ -25,7 +25,11 @@ extension ServiceAgentRegistry {
     refreshed.reserveCapacity(records.count)
     for record in records {
       do {
-        refreshed.append(try await refreshedRecord(record))
+        if let stable = metadataStableDesktopRecord(record) {
+          refreshed.append(stable)
+        } else {
+          refreshed.append(try await refreshedRecord(record))
+        }
       } catch is CancellationError {
         throw CancellationError()
       } catch {
@@ -35,6 +39,22 @@ extension ServiceAgentRegistry {
       }
     }
     return refreshed
+  }
+
+  /// Avoid re-hashing a large desktop bundle during the startup refresh when
+  /// every recorded file still matches its stored device, inode, size, and
+  /// modification time. Mirrors the no-op conditions of `refreshedRecord`.
+  private func metadataStableDesktopRecord(
+    _ record: ServiceAgentInstallationRecord
+  ) -> ServiceAgentInstallationRecord? {
+    guard record.providerID == .deepSeekHarness || record.providerID == .deepSeekHarnessDesktop,
+      record.availability != .unavailable,
+      !record.hasRecoverableIdentityReview,
+      let provider = providers[record.providerID],
+      provider.descriptor.adapterRevision == record.adapterRevision,
+      desktopInstallationMetadataMatches(record)
+    else { return nil }
+    return record
   }
 
   func refreshedRecord(_ record: ServiceAgentInstallationRecord) async throws

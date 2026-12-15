@@ -22,6 +22,17 @@ extension ServiceAgentRegistry {
     {
       return record
     }
+    if (record.providerID == .deepSeekHarness || record.providerID == .deepSeekHarnessDesktop),
+      desktopInstallationMetadataMatches(record)
+    {
+      if let metadata {
+        displayValidations[installationID] = DisplayValidation(
+          record: record, metadata: metadata, checkedAt: now())
+      } else {
+        displayValidations.removeValue(forKey: installationID)
+      }
+      return record
+    }
     let updated = try await refreshedRecord(record)
     if let metadata {
       displayValidations[installationID] = DisplayValidation(

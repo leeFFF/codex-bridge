@@ -25,7 +25,7 @@ extension ServiceAgentRegistry {
 
   /// Stat-only comparison against a registered desktop installation. Returns
   /// false (forcing the full digest path) on any mismatch or read failure.
-  private func desktopInstallationMetadataMatches(
+  func desktopInstallationMetadataMatches(
     _ record: ServiceAgentInstallationRecord
   ) -> Bool {
     #if os(Windows)
