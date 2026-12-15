@@ -77,6 +77,19 @@ public struct SecureFileArtifactSnapshot: Codable, Equatable, Sendable {
     try Self(capturing: path, requiresExecutable: requiresExecutable, maximumBytes: maximumBytes)
   }
 
+  /// Validate a trusted regular file without reading its full contents for a digest.
+  public static func validate(
+    at path: String,
+    requiresExecutable: Bool = false,
+    maximumBytes: UInt64 = Self.defaultMaximumBytes
+  ) throws {
+    try Self.validateFile(
+      at: path,
+      requiresExecutable: requiresExecutable,
+      maximumBytes: maximumBytes
+    )
+  }
+
   static func validateCaptureLimit(_ maximumBytes: UInt64) throws {
     guard maximumBytes > 0,
       maximumBytes <= Self.defaultMaximumBytes,

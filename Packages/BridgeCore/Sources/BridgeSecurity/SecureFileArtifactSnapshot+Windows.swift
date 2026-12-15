@@ -4,6 +4,40 @@
   import WinSDK
 
   extension SecureFileArtifactSnapshot {
+    static func validateFile(
+      at path: String,
+      requiresExecutable: Bool,
+      maximumBytes: UInt64
+    ) throws {
+      try validateCaptureLimit(maximumBytes)
+      let canonicalPath = try windowsCanonicalPath(for: path)
+      let handle: HANDLE
+      do {
+        (handle, _) = try WindowsSecureFile.openAbsoluteRegularFileResolving(
+          canonicalPath,
+          desiredAccess: DWORD(GENERIC_READ)
+        )
+      } catch {
+        throw SecureFileArtifactError.openFailed
+      }
+      defer { _ = CloseHandle(handle) }
+
+      guard let before = windowsMetadata(of: handle) else {
+        throw SecureFileArtifactError.metadataUnavailable
+      }
+      try validate(
+        before,
+        handle: handle,
+        requiresExecutable: requiresExecutable,
+        maximumBytes: maximumBytes
+      )
+      guard let after = windowsMetadata(of: handle) else {
+        throw SecureFileArtifactError.metadataUnavailable
+      }
+      guard before == after else { throw SecureFileArtifactError.changed }
+      _ = try modificationTimeNanoseconds(after.lastWriteFileTime)
+    }
+
     static func validateAbsolutePath(_ path: String) throws {
       let normalized = path.replacingOccurrences(of: "/", with: "\\")
       guard validPathText(normalized), isAbsoluteWindowsPath(normalized) else {

@@ -8,6 +8,34 @@
   import Foundation
 
   extension SecureFileArtifactSnapshot {
+    static func validateFile(
+      at path: String,
+      requiresExecutable: Bool,
+      maximumBytes: UInt64
+    ) throws {
+      try validateCaptureLimit(maximumBytes)
+      let canonicalPath = URL(fileURLWithPath: path)
+        .resolvingSymlinksInPath()
+        .standardizedFileURL
+        .path
+      try validateAbsolutePath(canonicalPath)
+      let descriptor = POSIXSystem.open(canonicalPath, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+      guard descriptor >= 0 else { throw SecureFileArtifactError.openFailed }
+      defer { POSIXSystem.close(descriptor) }
+
+      var before = stat()
+      guard fstat(descriptor, &before) == 0 else {
+        throw SecureFileArtifactError.metadataUnavailable
+      }
+      try validate(before, requiresExecutable: requiresExecutable, maximumBytes: maximumBytes)
+      var after = stat()
+      guard fstat(descriptor, &after) == 0 else {
+        throw SecureFileArtifactError.metadataUnavailable
+      }
+      guard sameSnapshot(before, after) else { throw SecureFileArtifactError.changed }
+      _ = try modificationTimeNanoseconds(after)
+    }
+
     static func validateAbsolutePath(_ path: String) throws {
       guard path.hasPrefix("/"), validPathText(path) else {
         throw SecureFileArtifactError.invalidPath

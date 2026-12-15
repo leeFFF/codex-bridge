@@ -86,8 +86,8 @@ public struct DeepSeekHarnessDesktopDescriptor: Codable, Equatable, Sendable {
         AgentPathSemantics.isContained(runtime.path, in: installed.deletingLastPathComponent().path)
       else { throw AgentRuntimeError.installationUnavailable(installation.id) }
     }
-    _ = try SecureFileArtifactSnapshot.capture(at: installed.path, requiresExecutable: true)
-    _ = try SecureFileArtifactSnapshot.capture(at: runtime.path, requiresExecutable: true)
+    try SecureFileArtifactSnapshot.validate(at: installed.path, requiresExecutable: true)
+    try SecureFileArtifactSnapshot.validate(at: runtime.path, requiresExecutable: true)
   }
 
   public var isRunning: Bool {
