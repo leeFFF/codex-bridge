@@ -8,19 +8,22 @@ public struct AgentExecutableResolver: Sendable {
   private let includeEnvironmentPath: Bool
   private let includeUserDirectories: Bool
   private let preferredExtensions: [String]
+  private let allowWindowsBatchScripts: Bool
 
   public init(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     additionalDirectories: [String] = [],
     includeEnvironmentPath: Bool = true,
     includeUserDirectories: Bool = true,
-    preferredExtensions: [String] = []
+    preferredExtensions: [String] = [],
+    allowWindowsBatchScripts: Bool = false
   ) {
     self.environment = environment
     self.additionalDirectories = additionalDirectories
     self.includeEnvironmentPath = includeEnvironmentPath
     self.includeUserDirectories = includeUserDirectories
     self.preferredExtensions = preferredExtensions
+    self.allowWindowsBatchScripts = allowWindowsBatchScripts
   }
 
   public func resolve(_ name: String) -> String? {
@@ -89,7 +92,9 @@ public struct AgentExecutableResolver: Sendable {
         guard !candidateExtension.isEmpty else { return nil }
         if !candidateExtension.hasPrefix(".") { candidateExtension = "." + candidateExtension }
         let key = candidateExtension.lowercased()
-        guard key == ".com" || key == ".exe" else { return nil }
+        guard key == ".com" || key == ".exe"
+          || (allowWindowsBatchScripts && (key == ".cmd" || key == ".bat"))
+        else { return nil }
         guard seen.insert(key).inserted else { return nil }
         return candidateExtension
       }
@@ -180,7 +185,9 @@ public struct AgentExecutableResolver: Sendable {
     else { return nil }
     #if os(Windows)
       let pathExtension = URL(fileURLWithPath: normalized).pathExtension.lowercased()
-      guard pathExtension.isEmpty || pathExtension == "com" || pathExtension == "exe" else {
+      guard pathExtension.isEmpty || pathExtension == "com" || pathExtension == "exe"
+        || (allowWindowsBatchScripts && (pathExtension == "cmd" || pathExtension == "bat"))
+      else {
         return nil
       }
       return normalized

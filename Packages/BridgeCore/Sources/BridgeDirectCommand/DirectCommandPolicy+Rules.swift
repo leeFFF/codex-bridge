@@ -40,6 +40,7 @@ extension DirectCommandPolicy {
       guard
         basename.caseInsensitiveCompare(ruleExecutable) == .orderedSame
           || basename.caseInsensitiveCompare(ruleExecutable + ".exe") == .orderedSame
+          || (ruleExecutable == "npm" && basename.lowercased() == "npm.cmd")
       else { return false }
       return builtInResolver.isTrustedSystemExecutable(
         resolvedExecutable,
@@ -93,7 +94,7 @@ extension DirectCommandPolicy {
       let normalizedBasename =
         executableBasename.lowercased().hasSuffix(".exe")
         ? String(executableBasename.dropLast(4)).lowercased()
-        : executableBasename.lowercased()
+        : executableBasename.lowercased() == "npm.cmd" ? "npm" : executableBasename.lowercased()
     #else
       let normalizedBasename = executableBasename
     #endif
@@ -104,7 +105,7 @@ extension DirectCommandPolicy {
           let relativeRule =
             normalizedRule.hasSuffix(".exe")
             ? String(normalizedRule.dropLast(4))
-            : normalizedRule
+            : normalizedRule == "npm.cmd" ? "npm" : normalizedRule
         #else
           let relativeRule = ruleExecutable
         #endif
@@ -225,16 +226,22 @@ extension DirectCommandPolicy {
       break
     }
 
+    let commandName = DirectPathSemantics.basename(policyArgv.first ?? "").lowercased()
+    #if os(Windows)
+      let requiresWindowsToolEnvironment = ["git", "git.exe", "npm", "npm.cmd", "npm.exe"]
+        .contains(commandName)
+    #else
+      let requiresWindowsToolEnvironment = false
+    #endif
     let needsNetwork =
       matched?.requiresNetwork == true || matchedBuiltInRule?.requiresNetwork == true
-      || request.requiresNetwork
+      || request.requiresNetwork || requiresWindowsToolEnvironment
 
     let risk = matched?.risk ?? .normal
     let requiresApproval =
       risk == .elevated
       || requiresUnregisteredApproval
     let executionArgv: [String]
-    let commandName = DirectPathSemantics.basename(policyArgv.first ?? "").lowercased()
     if project.directCommandMode == .safe, matched == nil, matchedBuiltInRule != nil,
       commandName == "git" || commandName == "git.exe"
     {

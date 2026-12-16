@@ -70,6 +70,24 @@ public final class DirectProcessLifetime: @unchecked Sendable {
     }
     let environment = Self.defaultEnvironment(overrides: environment)
     #if os(Windows)
+      var argv = argv
+      var environment = environment
+      let lower = executable.lowercased()
+      if lower.hasSuffix(".cmd") || lower.hasSuffix(".bat") {
+        guard argv.allSatisfy({ $0.rangeOfCharacter(from: .controlCharacters) == nil }),
+          !executable.contains("\"")
+        else { throw DirectProcessError.invalidArgument }
+        // Reuse the managed process batch escaping for the AppContainer path too.
+        // ManagedStdioProcess already wraps scripts on its own.
+        if denyNetwork {
+          let comSpec = Self.environmentValue("ComSpec", in: environment)
+            ?? "C:\\Windows\\System32\\cmd.exe"
+          let script = executable.replacingOccurrences(of: "/", with: "\\")
+          let key = ManagedStdioProcess.windowsBatchCommandEnvironmentKey
+          environment[key] = ManagedStdioProcess.windowsBatchCommand([script] + argv.dropFirst())
+          argv = [comSpec, "/d", "/v:off", "/s", "/c", "%\(key)%"]
+        }
+      }
       if denyNetwork {
         do {
           let container = try WindowsAppContainerProcess(

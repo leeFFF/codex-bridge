@@ -2,9 +2,9 @@
   import Foundation
 
   extension ManagedStdioProcess {
-    static let windowsBatchCommandEnvironmentKey = "CODEX_BRIDGE_BATCH_COMMAND"
+    package static let windowsBatchCommandEnvironmentKey = "CODEX_BRIDGE_BATCH_COMMAND"
 
-    static func windowsBatchCommand(_ argv: [String]) -> String {
+    package static func windowsBatchCommand(_ argv: [String]) -> String {
       let arguments = argv.dropFirst().map(windowsBatchArgument)
       return (["\"\(argv[0])\""] + arguments).joined(separator: " ")
     }

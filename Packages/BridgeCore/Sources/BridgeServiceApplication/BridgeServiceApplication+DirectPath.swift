@@ -66,6 +66,14 @@ extension BridgeServiceApplication {
       if let resolved = AgentExecutableResolver().resolve(executable) {
         return [resolved] + argv.dropFirst()
       }
+      let lower = executable.lowercased()
+      if lower == "npm" || lower.hasSuffix(".cmd") || lower.hasSuffix(".bat"),
+        let resolved = AgentExecutableResolver(
+          preferredExtensions: [".EXE", ".CMD"], allowWindowsBatchScripts: true
+        ).resolve(executable)
+      {
+        return [resolved] + argv.dropFirst()
+      }
     #endif
     guard allowUnresolvedBareExecutable else { throw BridgeMCPQueryError.processLaunchFailed }
     return argv

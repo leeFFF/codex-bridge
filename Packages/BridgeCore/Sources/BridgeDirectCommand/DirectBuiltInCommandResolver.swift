@@ -39,7 +39,8 @@ struct DirectBuiltInCommandResolver: Sendable {
     let arguments = Array(argv.dropFirst())
     guard
       let matchedRule = rules.first(where: {
-        $0.executable == executable && arguments.starts(with: $0.argumentsPrefix)
+        Self.ruleExecutableMatches($0.executable, requested: executable)
+          && arguments.starts(with: $0.argumentsPrefix)
       })
     else { return nil }
 
@@ -48,8 +49,9 @@ struct DirectBuiltInCommandResolver: Sendable {
       return AgentExecutableResolver(
         includeEnvironmentPath: true,
         includeUserDirectories: false,
-        preferredExtensions: [".EXE"]
-      ).resolve(matchedRule.executable)
+        preferredExtensions: matchedRule.executable == "npm" ? [".EXE", ".CMD"] : [".EXE"],
+        allowWindowsBatchScripts: matchedRule.executable == "npm"
+      ).resolve(executable)
     #else
       for candidate in candidates(for: matchedRule) {
         if FileManager.default.isExecutableFile(atPath: candidate) {
@@ -58,6 +60,15 @@ struct DirectBuiltInCommandResolver: Sendable {
       }
       return nil
     #endif
+  }
+
+  private static func ruleExecutableMatches(_ rule: String, requested: String) -> Bool {
+    #if os(Windows)
+      if rule == "npm" {
+        return ["npm", "npm.exe", "npm.cmd"].contains(requested.lowercased())
+      }
+    #endif
+    return rule == requested
   }
 
   #if os(Windows)
@@ -95,8 +106,9 @@ struct DirectBuiltInCommandResolver: Sendable {
         let resolved = AgentExecutableResolver(
           includeEnvironmentPath: true,
           includeUserDirectories: false,
-          preferredExtensions: [".EXE"]
-        ).resolve(name)
+          preferredExtensions: name == "npm" ? [".EXE", ".CMD"] : [".EXE"],
+          allowWindowsBatchScripts: name == "npm"
+        ).resolve(name == "npm" ? DirectPathSemantics.basename(path) : name)
       else { return false }
       return name.caseInsensitiveCompare("find") != .orderedSame
         && resolved.caseInsensitiveCompare(path) == .orderedSame

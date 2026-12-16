@@ -142,7 +142,7 @@ extension DirectCommandPolicy {
       let commandName =
         basename.lowercased().hasSuffix(".exe")
         ? String(basename.dropLast(4)).lowercased()
-        : basename.lowercased()
+        : basename.lowercased() == "npm.cmd" ? "npm" : basename.lowercased()
     #else
       let commandName = basename
     #endif
