@@ -1,0 +1,92 @@
+name: Publish verified v31 x64 artifact
+on:
+  push:
+    branches: [delivery/v31-x64-run-49723294998]
+    paths: ['.github/workflows/deliver-v31-x64.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 6fb3e27aa15ca4a0c697935d82565ac759955417
+      SOURCE_RUN: '49723294998'
+      ARTIFACT_ID: '16973893278'
+      ARTIFACT_DIGEST: ffb317a30d4b82157100dfc10c1313a0e9b8fbca7f4e8cb877ff39a6fc965ca6
+      RELEASE_TAG: v3.5.0-v31-x64-direct-6fb3e27
+    steps:
+      - name: Download and verify original artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" > run.json
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          jq -e --arg s "$SOURCE_SHA" '.conclusion == "success" and .head_sha == $s and .run_attempt == 2' run.json
+          jq -e --arg s "$SOURCE_SHA" --arg d "sha256:$ARTIFACT_DIGEST" --arg r "$SOURCE_RUN" '.name == "codex-bridge-windows-x64" and .expired == false and .digest == $d and .workflow_run.head_sha == $s and (.workflow_run.id|tostring) == $r' artifact.json
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > outer.zip
+          echo "$ARTIFACT_DIGEST  outer.zip" | sha256sum -c -
+          python - <<'PY'
+          import hashlib, json, os, pathlib, shutil, struct, zipfile
+          out = pathlib.Path("delivery")
+          out.mkdir()
+          def copy(z, member, path):
+              with z.open(member) as src, path.open("wb") as dst:
+                  shutil.copyfileobj(src, dst, 1024*1024)
+          def only(z, name):
+              matches = [n for n in z.namelist() if n.rsplit("/", 1)[-1] == name]
+              assert len(matches) == 1, (name, matches)
+              return matches[0]
+          portable = out / "codex-bridge-windows-x64.zip"
+          exe = out / "codex-bridge-service-v31-x64.exe"
+          with zipfile.ZipFile("outer.zip") as z:
+              copy(z, only(z, portable.name), portable)
+          with zipfile.ZipFile(portable) as z:
+              info = json.loads(z.read(only(z, "BUILD-INFO.json")).decode("utf-8-sig"))
+              assert info["gitCommit"] == os.environ["SOURCE_SHA"], info
+              assert info["architecture"] == "x64", info
+              copy(z, only(z, "codex-bridge-service.exe"), exe)
+          with exe.open("rb") as f:
+              assert f.read(2) == b"MZ"
+              f.seek(0x3c)
+              off = struct.unpack("<I", f.read(4))[0]
+              f.seek(off)
+              assert f.read(4) == b"PE\0\0"
+              assert struct.unpack("<H", f.read(2))[0] == 0x8664
+              f.seek(off + 24)
+              assert struct.unpack("<H", f.read(2))[0] == 0x20b
+          print(json.dumps(info, ensure_ascii=False))
+          with (out / "SHA256SUMS.txt").open("w", newline="\n") as sums:
+              for p in (portable, exe):
+                  with p.open("rb") as f:
+                      digest = hashlib.file_digest(f, "sha256").hexdigest()
+                  print(p.name, p.stat().st_size, digest)
+                  sums.write(f"{digest}  {p.name}\n")
+          PY
+          (cd delivery && sha256sum -c SHA256SUMS.txt)
+      - name: Publish independent pre-release and verify assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" delivery/codex-bridge-windows-x64.zip delivery/codex-bridge-service-v31-x64.exe delivery/SHA256SUMS.txt --target "$SOURCE_SHA" --prerelease --latest=false --title "Bridge v3.5.0 - schema v31 x64 Direct fix" --notes "Existing Windows build Run 49723294998 attempt 2, artifact 16973893278, commit 6fb3e27aa15ca4a0c697935d82565ac759955417. No recompilation. Binary checks only; production and Direct runtime validation not performed."
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > release.json
+          jq -e '.prerelease == true and .draft == false and (.assets | length) == 3' release.json
+          python - <<'PY'
+          import hashlib, json, pathlib
+          r = json.load(open("release.json"))
+          for a in r["assets"]:
+              p = pathlib.Path("delivery") / a["name"]
+              with p.open("rb") as f:
+                  digest = hashlib.file_digest(f,"sha256").hexdigest()
+              assert a["state"] == "uploaded" and a["size"] == p.stat().st_size
+              assert a["digest"] == "sha256:" + digest, a
+              print(a["browser_download_url"], a["size"], a["digest"])
+          print(r["html_url"])
+          PY
